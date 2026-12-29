@@ -1,36 +1,75 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Guitar Song Tracker
 
-## Getting Started
+Tracker de músicas que estou aprendendo na guitarra. Next.js 16 (App Router) +
+Cloudflare Workers (via `@opennextjs/cloudflare`) + D1 (SQLite) + better-auth +
+shadcn/ui + Tiptap.
 
-First, run the development server:
+## Funcionalidades
+
+- Login e-mail/senha (better-auth). No primeiro acesso a página de login vira um
+  wizard de criação do administrador.
+- Músicas com título (obrigatório), observações em rich text (negrito, itálico,
+  links, listas — Tiptap, salvo como JSON), dificuldade (Iniciante, Fácil, Médio,
+  Difícil, Avançado), link da tab e status (para aprender, aprendendo,
+  parcialmente aprendida, aprendida).
+- Lista com busca por título, filtros por status/dificuldade e paginação
+  server-side (12 por página).
+- Painel `/admin/users` (só admin): adicionar pessoas com permissão de
+  leitura/escrita, trocar permissões e revogar sessões.
+
+## Desenvolvimento local (sem Docker)
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run db:migrate:local   # aplica migrations no D1 local (.wrangler/state)
+npm run dev                # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+As variáveis locais ficam em `.dev.vars` (`BETTER_AUTH_SECRET`,
+`BETTER_AUTH_URL`). O `next dev` usa bindings locais do Wrangler
+(`initOpenNextCloudflareForDev`).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Desenvolvimento local (Docker)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+docker compose up
+```
 
-## Learn More
+Sobe o app em http://localhost:3000 com D1 local persistido no volume
+`d1_state`. (workerd requer glibc — por isso a imagem é `node:22`, não Alpine.)
 
-To learn more about Next.js, take a look at the following resources:
+## Testes
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm test           # integração (vitest + @cloudflare/vitest-plugin, workerd + D1 isolado)
+npm run test:e2e   # e2e (Playwright) — sobe o dev server com banco limpo
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Deploy (Cloudflare Workers)
 
-## Deploy on Vercel
+1. Crie o D1 e substitua o `database_id` no `wrangler.jsonc`:
+   ```bash
+   npx wrangler d1 create guitarsongtracker
+   ```
+2. Aplique as migrations remotas:
+   ```bash
+   npm run db:migrate:remote
+   ```
+3. Configure os secrets:
+   ```bash
+   npx wrangler secret put BETTER_AUTH_SECRET
+   npx wrangler secret put BETTER_AUTH_URL   # ex: https://guitarsongtracker.seu-dominio.workers.dev
+   ```
+4. Publique:
+   ```bash
+   npm run deploy
+   ```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Estrutura
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `app/` — páginas (login, lista, músicas, admin) e rota do better-auth
+- `lib/` — auth (better-auth + plugin admin), queries D1 (`songs.ts`),
+  server actions, sessão/roles
+- `migrations/` — schema D1 (tabelas do better-auth + `song`)
+- `tests/integration/` — vitest; `tests/e2e/` — Playwright
+- `proxy.ts` — redirect otimista para /login (validação real nas páginas/actions)
